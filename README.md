@@ -22,3 +22,12 @@ Ardından `http://localhost:8000` adresini aç. Telefonda "Ana ekrana ekle" ile 
 `.github/workflows/pages.yml` uygulamayı `main` dalına her push'ta GitHub Pages'e yayınlar.
 Etkinleştirmek için: depo **Settings → Pages → Source: GitHub Actions**.
 Not: Pages yayını herkese açık bir adres oluşturur; özel depolarda Pages için uygun GitHub planı gerekir.
+
+## Android APK
+`android/` klasörü, web uygulamasını bir WebView içine gömen küçük bir Android projesidir (web dosyaları derleme sırasında depo kökünden kopyalanır).
+```
+cd android
+echo "sdk.dir=/Android/SDK/YOLU" > local.properties
+gradle assembleDebug        # çıktı: app/build/outputs/apk/debug/app-debug.apk
+```
+Gereken: JDK 17+, Android SDK (platform 34, build-tools 34). Yedek dışa aktarma Android'de paylaşım menüsünü açar.

@@ -281,6 +281,7 @@ function viewStats(v) {
   const max = Math.max(1, ...vals.map(x => x[1]));
   vals.forEach(([lbl, m]) => $("#bars", v).insertAdjacentHTML("beforeend", `<div style="height:${m / max * 100}%" title="${m} dk"><span>${lbl}</span></div>`));
   $("#exp", v).onclick = () => {
+    if (window.AndroidBridge) return AndroidBridge.share("egzersiz-yedek.json", JSON.stringify(store));
     const a = document.createElement("a");
     a.href = URL.createObjectURL(new Blob([JSON.stringify(store)], { type: "application/json" }));
     a.download = "egzersiz-yedek.json"; a.click();
