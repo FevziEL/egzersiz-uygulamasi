@@ -8,7 +8,7 @@ const store = (() => {
   d.plans = d.plans || [];
   d.logs = d.logs || [];
   d.custom = d.custom || [];
-  d.rest = d.rest || 60;
+  d.rest = typeof d.rest === "number" ? d.rest : 60;
   return d;
 })();
 const save = () => localStorage.setItem(KEY, JSON.stringify(store));
@@ -23,6 +23,14 @@ const dayKey = d => { const x = new Date(d); return x.getFullYear() + "-" + Stri
 const fmtTime = s => String(Math.floor(s / 60)).padStart(2, "0") + ":" + String(Math.floor(s % 60)).padStart(2, "0");
 const fmtDate = t => new Date(t).toLocaleDateString("tr-TR", { day: "numeric", month: "long", weekday: "short" });
 const unit = ex => ex.type === "time" ? "sn" : "tekrar";
+/* Set kaydı: eski kayıtlar sayı, yenileri {r: tekrar/sn, w: kg} */
+const setR = x => typeof x === "object" ? x.r : x;
+const setW = x => typeof x === "object" ? (x.w || 0) : 0;
+const fmtSet = x => setW(x) ? setR(x) + "×" + setW(x) + "kg" : String(setR(x));
+function lastOf(exId) {
+  const l = store.logs.slice().sort((a, b) => b.start - a.start).find(l => l.entries.some(e => e.ex === exId));
+  return l ? l.entries.find(e => e.ex === exId).sets : null;
+}
 const beep = () => { try { const a = new (window.AudioContext || window.webkitAudioContext)(), o = a.createOscillator(); o.connect(a.destination); o.frequency.value = 880; o.start(); o.stop(a.currentTime + 0.25); } catch (e) {} if (navigator.vibrate) navigator.vibrate(200); };
 
 /* ---------- Sekmeler ---------- */
@@ -133,15 +141,19 @@ function startWorkout(plan) {
   const step = () => {
     if (w.i >= queue.length) return finish();
     const q = queue[w.i], ex = exById(q.ex), isTime = ex.type === "time";
+    const prev = queue.slice(0, w.i).reverse().find(x => x.ex === q.ex && x.done !== null), last = lastOf(q.ex);
+    const lastW = prev ? setW(prev.done) : (last ? setW(last[last.length - 1]) : 0);
     const o = showOverlay(`<div class="row"><span class="mute grow">${esc(plan.name)} · ${w.i + 1}/${queue.length}</span><button class="sm danger" id="quit">Bitir</button></div>
       <h2 style="font-size:24px">${esc(ex.name)}</h2><span class="tag">${esc(ex.group)}</span>
       <div id="fig" class="fig"></div><p class="mute">${esc(ex.tip || "")}</p><p>Set <b>${q.set}/${q.of}</b> · hedef <b>${q.target} ${unit(ex)}</b></p>
       ${isTime ? `<div class="big" id="sw">${fmtTime(q.target)}</div><div class="row"><button class="grow" id="go">Başlat</button></div>` : ""}
+      ${last ? `<p class="mute">Geçen sefer: ${last.map(fmtSet).join(" / ")}</p>` : ""}
       <div class="card row"><span class="grow">Yapılan ${unit(ex)}</span><input class="n" id="val" type="number" min="0" value="${q.target}"></div>
+      ${isTime ? "" : `<div class="card row"><span class="grow">Ağırlık (kg)</span><input class="n" id="wt" type="number" min="0" step="0.5" value="${lastW}"></div>`}
       <div class="row"><button class="grow" id="next">Seti bitir ✓</button><button class="ghost" id="skipSet">Atla</button></div>`);
     mountFigure($("#fig", o), ex, 260);
     const val = () => Math.max(0, +$("#val", o).value || 0);
-    $("#next", o).onclick = () => { stop(); q.done = val(); w.i++; w.i < queue.length ? rest() : finish(); };
+    $("#next", o).onclick = () => { stop(); const kg = isTime ? 0 : Math.max(0, +$("#wt", o).value || 0); q.done = kg ? { r: val(), w: kg } : val(); w.i++; w.i < queue.length ? rest() : finish(); };
     $("#skipSet", o).onclick = () => { stop(); w.i++; step(); };
     $("#quit", o).onclick = () => { if (confirm("Antrenman bitirilsin mi? Tamamlanan setler kaydedilir.")) finish(); };
     if (isTime) {
@@ -198,7 +210,7 @@ function viewHistory(v) {
     const c = document.createElement("div"); c.className = "card";
     c.innerHTML = `<div class="row"><b class="grow">${esc(l.plan)}</b><span class="mute">${fmtTime(l.dur)}</span><button class="sm danger">✕</button></div>
       <div class="mute">${fmtDate(l.start)}</div>
-      ${l.entries.map(e => { const ex = exById(e.ex); return `<div>${esc(ex.name)}: ${e.sets.join(" / ")} ${unit(ex)}</div>`; }).join("")}`;
+      ${l.entries.map(e => { const ex = exById(e.ex); return `<div>${esc(ex.name)}: ${e.sets.map(fmtSet).join(" / ")} ${unit(ex)}</div>`; }).join("")}`;
     c.querySelector("button").onclick = () => { if (confirm("Kayıt silinsin mi?")) { store.logs = store.logs.filter(x => x.id !== l.id); save(); render(); } };
     v.appendChild(c);
   });
@@ -211,7 +223,8 @@ function viewStats(v) {
   if (!days.has(dayKey(d))) d.setDate(d.getDate() - 1);
   while (days.has(dayKey(d))) { streak++; d.setDate(d.getDate() - 1); }
   const weekAgo = Date.now() - 7 * 864e5;
-  const reps = logs.reduce((n, l) => n + l.entries.reduce((m, e) => m + (exById(e.ex).type === "reps" ? e.sets.reduce((a, b) => a + b, 0) : 0), 0), 0);
+  const reps = logs.reduce((n, l) => n + l.entries.reduce((m, e) => m + (exById(e.ex).type === "reps" ? e.sets.reduce((a, b) => a + setR(b), 0) : 0), 0), 0);
+  const vol = Math.round(logs.reduce((n, l) => n + l.entries.reduce((m, e) => m + e.sets.reduce((a, b) => a + setR(b) * setW(b), 0), 0), 0));
   const mins = Math.round(logs.reduce((n, l) => n + l.dur, 0) / 60);
   v.innerHTML = `<div class="stats">
     <div class="card"><b>${logs.length}</b><span class="mute">Toplam antrenman</span></div>
@@ -219,9 +232,18 @@ function viewStats(v) {
     <div class="card"><b>${streak}</b><span class="mute">Gün serisi 🔥</span></div>
     <div class="card"><b>${mins}</b><span class="mute">Toplam dakika</span></div>
     <div class="card"><b>${reps}</b><span class="mute">Toplam tekrar</span></div>
-    <div class="card"><b>${days.size}</b><span class="mute">Aktif gün</span></div></div>
+    <div class="card"><b>${vol.toLocaleString("tr-TR")}</b><span class="mute">Toplam hacim (kg)</span></div></div>
+    <h2>Kişisel rekorlar</h2><div id="prs"></div>
     <h2>Son 7 gün (dakika)</h2><div class="card" style="padding-bottom:28px"><div class="bars" id="bars"></div></div>
     <h2>Yedek</h2><div class="row"><button class="ghost grow" id="exp">Dışa aktar</button><button class="ghost grow" id="imp">İçe aktar</button></div>`;
+  const best = {};
+  logs.forEach(l => l.entries.forEach(e => e.sets.forEach(x => { const b = best[e.ex] = best[e.ex] || { w: 0, r: 0 }; b.w = Math.max(b.w, setW(x)); b.r = Math.max(b.r, setR(x)); })));
+  const prs = $("#prs", v);
+  if (!Object.keys(best).length) prs.innerHTML = `<div class="mute">Antrenman yaptıkça burada görünür.</div>`;
+  Object.keys(best).sort((a, b) => exById(a).name.localeCompare(exById(b).name, "tr")).forEach(id => {
+    const ex = exById(id), b = best[id];
+    prs.insertAdjacentHTML("beforeend", `<div class="card row"><span class="grow">${esc(ex.name)}</span><b>${b.w ? b.w + " kg" : b.r + " " + unit(ex)}</b></div>`);
+  });
   const vals = [];
   for (let i = 6; i >= 0; i--) { const x = new Date(); x.setDate(x.getDate() - i); const k = dayKey(x); vals.push([x.toLocaleDateString("tr-TR", { weekday: "short" }), Math.round(logs.filter(l => dayKey(l.start) === k).reduce((n, l) => n + l.dur, 0) / 60)]); }
   const max = Math.max(1, ...vals.map(x => x[1]));
