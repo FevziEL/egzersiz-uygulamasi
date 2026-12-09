@@ -8,6 +8,9 @@ const store = (() => {
   d.plans = d.plans || [];
   d.logs = d.logs || [];
   d.custom = d.custom || [];
+  d.goal = typeof d.goal === "number" ? d.goal : 3;
+  d.remind = d.remind || { on: false, time: "19:00" };
+  d.lastRemind = d.lastRemind || "";
   d.rest = typeof d.rest === "number" ? d.rest : 60;
   return d;
 })();
@@ -31,6 +34,19 @@ function lastOf(exId) {
   const l = store.logs.slice().sort((a, b) => b.start - a.start).find(l => l.entries.some(e => e.ex === exId));
   return l ? l.entries.find(e => e.ex === exId).sets : null;
 }
+const weekStart = () => { const d = new Date(); d.setHours(0, 0, 0, 0); d.setDate(d.getDate() - ((d.getDay() + 6) % 7)); return d.getTime(); };
+const weekCount = () => new Set(store.logs.filter(l => l.start >= weekStart()).map(l => dayKey(l.start))).size;
+const doneToday = () => store.logs.some(l => dayKey(l.start) === dayKey(Date.now()));
+const remindDue = () => { if (!store.remind.on || doneToday()) return false; const [h, m] = store.remind.time.split(":").map(Number), n = new Date(); return n.getHours() * 60 + n.getMinutes() >= h * 60 + m; };
+async function checkReminder() {
+  if (!remindDue()) return;
+  if (tab === "today" && $("#overlay").hidden && !$("#view .remind-banner")) render();            // banner görünsün
+  if (store.lastRemind === dayKey(Date.now()) || !("Notification" in window) || Notification.permission !== "granted") return;
+  store.lastRemind = dayKey(Date.now()); save();
+  const reg = "serviceWorker" in navigator && await navigator.serviceWorker.getRegistration();
+  const opts = { body: "Bugün henüz antrenman yapmadın. Küçük bir set bile iyi gelir!", icon: "icons/icon.svg", tag: "egzersiz" };
+  reg ? reg.showNotification("Egzersiz zamanı 💪", opts) : new Notification("Egzersiz zamanı 💪", opts);
+}
 const beep = () => { try { const a = new (window.AudioContext || window.webkitAudioContext)(), o = a.createOscillator(); o.connect(a.destination); o.frequency.value = 880; o.start(); o.stop(a.currentTime + 0.25); } catch (e) {} if (navigator.vibrate) navigator.vibrate(200); };
 
 /* ---------- Sekmeler ---------- */
@@ -49,10 +65,18 @@ function viewToday(v) {
   const todayDone = store.logs.filter(l => dayKey(l.start) === dayKey(Date.now())).length;
   v.innerHTML = `<div class="card"><b>${new Date().toLocaleDateString("tr-TR", { weekday: "long", day: "numeric", month: "long" })}</b>
     <div class="mute">${todayDone ? todayDone + " antrenman tamamlandı 🎉" : "Bugün henüz antrenman yok."}</div></div>
+    ${remindDue() ? `<div class="card remind-banner" style="border-color:var(--pri)">⏰ Antrenman vaktin geldi! Bugün henüz bir şey yapmadın.</div>` : ""}
+    <div class="card"><div class="row"><b class="grow">Haftalık hedef</b><span>${weekCount()}/${store.goal} gün</span></div>
+      <div class="meter"><i style="width:${Math.min(100, weekCount() / store.goal * 100)}%"></i></div>
+      <div class="mute">${weekCount() >= store.goal ? "Hedef tamam, harikasın! 🏆" : (store.goal - weekCount()) + " gün daha"}</div></div>
     <h2>Programlarım</h2><div id="plans"></div>
     <button id="newPlan" class="ghost">+ Yeni program</button>
     <h2>Hazır programlar</h2><div id="tpls"></div>
-    <h2>Ayarlar</h2><div class="card row"><span class="grow">Set arası dinlenme (sn)</span><input class="n" id="rest" type="number" min="0" max="600" value="${store.rest}"></div>`;
+    <h2>Ayarlar</h2><div class="card row"><span class="grow">Set arası dinlenme (sn)</span><input class="n" id="rest" type="number" min="0" max="600" value="${store.rest}"></div>
+    <div class="card row"><span class="grow">Haftalık hedef (gün)</span><input class="n" id="goal" type="number" min="1" max="7" value="${store.goal}"></div>
+    <div class="card"><label class="row"><span class="grow">Günlük hatırlatma</span><input type="checkbox" id="rOn" style="width:auto" ${store.remind.on ? "checked" : ""}></label>
+      <div class="row" style="margin-top:8px"><span class="grow">Saat</span><input type="time" id="rTime" style="width:auto" value="${store.remind.time}"></div>
+      <div class="mute" style="margin-top:6px">Hatırlatma uygulama açıkken/arka plandayken çalışır; kapalıyken bildirim gönderemez.</div></div>`;
   const pl = $("#plans", v);
   if (!store.plans.length) pl.innerHTML = `<div class="mute">Henüz program yok. Aşağıdan hazır bir program ekle ya da yeni oluştur.</div>`;
   store.plans.forEach(p => {
@@ -72,6 +96,14 @@ function viewToday(v) {
     $("#tpls", v).appendChild(c);
   });
   $("#newPlan", v).onclick = () => editPlan({ id: uid(), name: "", items: [] }, true);
+  $("#goal", v).onchange = e => { store.goal = Math.min(7, Math.max(1, +e.target.value || 3)); save(); render(); };
+  $("#rTime", v).onchange = e => { store.remind.time = e.target.value || "19:00"; store.lastRemind = ""; save(); render(); };
+  $("#rOn", v).onchange = async e => {
+    store.remind.on = e.target.checked;
+    if (store.remind.on && "Notification" in window && Notification.permission === "default") await Notification.requestPermission();
+    if (store.remind.on && "Notification" in window && Notification.permission === "denied") alert("Bildirim izni kapalı; yalnızca uygulama içi uyarı gösterilecek.");
+    store.lastRemind = ""; save(); render();
+  };
   $("#rest", v).onchange = e => { store.rest = Math.max(0, +e.target.value || 0); save(); };
 }
 
@@ -264,4 +296,7 @@ function viewStats(v) {
 }
 
 render();
+checkReminder();
+setInterval(checkReminder, 60000);
+document.addEventListener("visibilitychange", () => !document.hidden && checkReminder());
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
