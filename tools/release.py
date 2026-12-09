@@ -5,7 +5,7 @@ update.json'u main'e (varsayılan dala) push'lamak, kurulu uygulamalara güncell
 import hashlib, json, os, re, sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-FILES = ["index.html", "style.css", "app.js", "exercises.js", "figures.js", "version.js",
+FILES = ["index.html", "style.css", "app.js", "exercises.js", "generator.js", "figures.js", "version.js",
          "manifest.json", "icons/icon.svg", "migrate.html"]
 REPO = "FevziEL/egzersiz-uygulamasi"
 

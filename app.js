@@ -17,6 +17,10 @@ function normalize(d) {
   d.rest = typeof d.rest === "number" && d.rest >= 0 ? Math.min(d.rest, 600) : 60;
   d.active = d.active && Array.isArray(d.active.queue) ? d.active : null;
   d.seenVersion = typeof d.seenVersion === "string" ? d.seenVersion : "";
+  const pr = d.profile && typeof d.profile === "object" ? d.profile : {};
+  const lv = [1, 2, 3].includes(pr.level) ? pr.level : 1;
+  d.profile = { equipment: arr(pr.equipment).filter(e => EQUIPMENT.some(x => x.id === e)), level: lv, days: typeof pr.days === "number" ? pr.days : LEVELS[lv].days[LEVELS[lv].days.length - 1], set: !!pr.set };
+  d.libFilter = !!d.libFilter;
   return d;
 }
 function load() {
@@ -126,6 +130,10 @@ function viewToday(v) {
     <div class="card"><div class="row"><b class="grow">Haftalık hedef</b><span>${wc}/${store.goal} gün</span></div>
       <div class="meter"><i style="width:${Math.min(100, wc / store.goal * 100)}%"></i></div>
       <div class="mute">${wc >= store.goal ? "Hedef tamam, harikasın! 🏆" : (store.goal - wc) + " gün daha"}</div></div>
+    <div class="card hl wiz-card"><div class="row"><div class="grow"><b>🧭 Bana program oluştur</b>
+      <div class="mute">${store.profile.set ? `${esc(LEVELS[store.profile.level].name)} · ${store.profile.days} gün/hafta · ${store.profile.equipment.length ? store.profile.equipment.map(e => esc(EQUIPMENT.find(x => x.id === e).name.split(" (")[0])).join(", ") : "aletsiz"}` : "Aletlerini ve seviyeni seç, sana uygun haftalık program hazırlansın."}</div></div>
+      <button class="sm" id="wizard">${store.plans.some(p => p.prog) ? "Değiştir" : "Başla"}</button></div></div>
+    <div id="gen"></div>
     <h2>Programlarım</h2><div id="plans"></div>
     <button id="newPlan" class="ghost">+ Yeni program</button>
     <h2>Hazır programlar</h2><div id="tpls"></div>
@@ -138,15 +146,23 @@ function viewToday(v) {
     $("#resume", v).onclick = () => runWorkout();
     $("#endActive", v).onclick = async () => { if (await ask("Antrenman bitirilsin mi? Tamamlanan setler kaydedilir.")) { finishActive(); render(); } };
   }
+  $("#wizard", v).onclick = openWizard;
+  const gen = store.plans.filter(p => p.prog), own = store.plans.filter(p => !p.prog);
+  if (gen.length) {
+    const g = $("#gen", v);
+    g.innerHTML = `<h2>Haftalık programım</h2><div class="mute" style="margin:-4px 0 8px">📅 ${esc(gen[0].note || "")}</div>`;
+    gen.forEach(p => g.appendChild(planCard(p)));
+  }
   const pl = $("#plans", v);
-  if (!store.plans.length) pl.innerHTML = `<div class="mute">Henüz program yok. Aşağıdan hazır bir program ekle ya da yeni oluştur.</div>`;
-  store.plans.forEach(p => {
+  if (!own.length) pl.innerHTML = `<div class="mute">${gen.length ? "Kendi programlarını da ekleyebilirsin." : "Henüz program yok. Yukarıdan program oluştur, hazır bir program ekle ya da kendin hazırla."}</div>`;
+  own.forEach(p => pl.appendChild(planCard(p)));
+  function planCard(p) {
     const c = document.createElement("div"); c.className = "card";
     c.innerHTML = `<div class="row"><b class="grow">${esc(p.name)}</b><button class="sm" data-a="go">Başla</button><button class="sm ghost" data-a="edit">Düzenle</button></div>
       <div class="mute">${p.items.map(i => esc(exById(i.ex).name) + " " + i.sets + "×" + i.target).join(" · ")}</div>`;
     c.onclick = e => { const act = e.target.dataset.a; if (act === "go") startWorkout(p); if (act === "edit") editPlan(p); };
-    pl.appendChild(c);
-  });
+    return c;
+  }
   TEMPLATES.forEach(t => {
     const c = document.createElement("div"); c.className = "card row";
     c.innerHTML = `<div class="grow"><b>${esc(t.name)}</b><div class="mute">${t.items.map(([ex, s, n]) => esc(exById(ex).name)).join(", ")}</div></div><button class="sm ghost">Ekle</button>`;
@@ -195,10 +211,11 @@ let overlayKind = null;   // "plan" | "workout"
 function editPlan(plan, isNew) {
   const p = JSON.parse(JSON.stringify(plan));
   overlayKind = "plan";
-  const keepName = () => { p.name = $("#pname").value; };
+  const keepName = () => { p.name = $("#pname").value; p.rest = Math.min(600, Math.max(0, Math.round(num($("#prest").value)))); };
   const draw = () => {
     const o = showOverlay(`<h2>${isNew ? "Yeni program" : "Programı düzenle"}</h2>
       <input id="pname" placeholder="Program adı" value="${esc(p.name)}">
+      <div class="card row" style="margin-top:8px"><span class="grow">Set arası dinlenme (sn)</span><input class="n" id="prest" type="number" inputmode="numeric" min="0" max="600" value="${typeof p.rest === "number" ? p.rest : store.rest}"></div>
       <h2>Hareketler <span class="mute">(set × ${"tekrar/sn"})</span></h2><div id="items"></div>
       <div class="card row"><select id="addEx" class="grow">${visibleEx().map(e => `<option value="${esc(e.id)}">${esc(e.name)} (${esc(e.group)})</option>`).join("")}</select><button id="add" class="sm">Ekle</button></div>
       <div class="row"><button id="ok" class="grow">Kaydet</button><button id="cancel" class="ghost">İptal</button>${isNew ? "" : '<button id="del" class="danger">Sil</button>'}</div>`);
@@ -215,7 +232,7 @@ function editPlan(plan, isNew) {
     });
     $("#add", o).onclick = () => { const ex = exById($("#addEx").value); keepName(); p.items.push({ ex: ex.id, sets: 3, target: ex.type === "time" ? 30 : 10 }); draw(); };
     $("#ok", o).onclick = () => {
-      p.name = $("#pname").value.trim() || "Programım";
+      keepName(); p.name = p.name.trim() || "Programım";
       if (!p.items.length) return info("En az bir hareket ekle.");
       const i = store.plans.findIndex(x => x.id === p.id);
       if (i >= 0) store.plans[i] = p; else store.plans.push(p);
@@ -229,6 +246,51 @@ function editPlan(plan, isNew) {
   draw();
 }
 
+/* ================= Program sihirbazı ================= */
+function openWizard() {
+  const pr = JSON.parse(JSON.stringify(store.profile));
+  let seed = Date.now() % 100000;
+  overlayKind = "wizard";
+  const o = showOverlay(`<div class="row"><h2 class="grow" style="margin:6px 0">🧭 Program oluştur</h2><button class="sm ghost" id="wClose" aria-label="Kapat">✕</button></div>
+    <h2>1. Hangi aletlerin var?</h2>
+    <div class="chips" id="wEq">${EQUIPMENT.map(e => `<label class="chip"><input type="checkbox" value="${e.id}" ${pr.equipment.includes(e.id) ? "checked" : ""}><span>${e.icon} ${esc(e.name)}</span></label>`).join("")}</div>
+    <div class="mute">Hiçbiri seçilmezse yalnızca vücut ağırlığı (sandalye, masa gibi ev eşyaları) kullanılır.</div>
+    <h2>2. Seviyen</h2>
+    <div id="wLv">${[1, 2, 3].map(l => `<label class="card row lv"><input type="radio" name="lv" value="${l}" ${pr.level === l ? "checked" : ""}><div class="grow"><b>${LEVELS[l].name}</b><div class="mute">${esc(LEVELS[l].desc)}</div></div></label>`).join("")}</div>
+    <h2>3. Haftada kaç gün?</h2><div class="chips" id="wDays"></div>
+    <h2>Önizleme</h2><div id="wPrev"></div>
+    <div class="row sticky-actions"><button class="ghost" id="wShuffle">🔀 Farklı hareketler</button><button class="grow" id="wSave">Programımı kaydet</button></div>
+    <details class="mute src"><summary>Bu program nasıl hazırlanıyor?</summary>
+      <p>Gün sayısı ve set/tekrar aralıkları ACSM'nin direnç antrenmanı ilerleme modellerine (2009) dayanır: başlangıçta haftada 2–3 gün tüm vücut ve 8–12 tekrar, orta seviyede 3–4 gün, ileri seviyede 4–6 gün ve daha ağır yük. Tüm vücut günleri r/bodyweightfitness “Recommended Routine” yapısı gibi squat, itme, çekme, kalça ve karın hareketlerini dengeler; orta/ileri seviyede yaygın üst/alt ve itme/çekme/bacak bölünmeleri kullanılır. Hareketler seçtiğin aletlere göre seçilir.</p>
+      <p>Ağrı ya da sağlık sorunun varsa önce bir uzmana danış. Isınmayı atlama; tekniği bozmadan yapabileceğin yükle çalış.</p></details>`);
+  const days = () => {
+    const opts = LEVELS[pr.level].days;
+    if (!opts.includes(pr.days)) pr.days = opts[opts.length - 1];
+    $("#wDays", o).innerHTML = opts.map(d => `<label class="chip"><input type="radio" name="days" value="${d}" ${pr.days === d ? "checked" : ""}><span>${d} gün</span></label>`).join("");
+  };
+  const preview = () => {
+    const r = generateProgram(pr, seed), noPull = !pr.equipment.some(e => ["bar", "band", "db", "kb", "bb"].includes(e));
+    $("#wPrev", o).innerHTML = `<div class="mute" style="margin-bottom:8px">📅 ${esc(r.plan)} · Set arası ${LEVELS[pr.level].rest} sn</div>
+      ${noPull ? `<div class="card hint">💡 Çekme hareketleri için seçenek az. Bir barfiks barı ya da direnç bandı programını belirgin şekilde iyileştirir.</div>` : ""}
+      ${r.plans.map(p => `<div class="card"><b>${esc(p.name)}</b><ol>${p.items.map(i => { const ex = exById(i.ex); return `<li>${esc(ex.name)} <span class="mute">${i.sets} × ${i.target} ${unit(ex)}</span></li>`; }).join("")}</ol></div>`).join("")}`;
+    return r;
+  };
+  days(); preview();
+  $("#wEq", o).onchange = () => { pr.equipment = [...o.querySelectorAll("#wEq input:checked")].map(x => x.value); preview(); };
+  $("#wLv", o).onchange = e => { pr.level = +e.target.value; days(); preview(); };
+  $("#wDays", o).onchange = e => { pr.days = +e.target.value; preview(); };
+  $("#wShuffle", o).onclick = () => { seed = (seed * 7919 + 13) % 1000003; preview(); };
+  $("#wClose", o).onclick = closeOverlay;
+  $("#wSave", o).onclick = async () => {
+    const r = generateProgram(pr, seed), had = store.plans.some(p => p.prog);
+    if (had && !(await ask("Önceki oluşturulan programın yerine geçsin mi? Kendi programların ve geçmişin korunur.", { ok: "Değiştir" }))) return;
+    const prog = uid();
+    store.plans = store.plans.filter(p => !p.prog).concat(r.plans.map(p => ({ id: uid(), prog, note: r.plan, name: p.name, rest: p.rest, items: p.items })));
+    store.profile = { equipment: pr.equipment, level: pr.level, days: r.days, set: true };
+    save(); closeOverlay(); setTab("today"); toast("Programın hazır 💪 İlk günle başlayabilirsin");
+  };
+}
+
 /* ================= Antrenman ================= */
 /* store.active = { plan:{name}, queue:[{ex,set,of,target,done}], i, start, phase:"step"|"rest", restEnd } */
 let timer = null;
@@ -240,7 +302,7 @@ async function startWorkout(plan) {
   const queue = [];
   plan.items.forEach(it => { for (let s = 1; s <= it.sets; s++) queue.push({ ex: it.ex, set: s, of: it.sets, target: it.target, done: null }); });
   if (!queue.length) return info("Bu programda hareket yok.");
-  store.active = { plan: { name: plan.name }, queue, i: 0, start: Date.now(), phase: "step", restEnd: 0 };
+  store.active = { plan: { name: plan.name }, queue, i: 0, start: Date.now(), phase: "step", restEnd: 0, rest: typeof plan.rest === "number" ? plan.rest : store.rest };
   save(); runWorkout();
 }
 
@@ -266,6 +328,7 @@ function pauseWorkout() {
 function runWorkout() {
   const a = store.active; if (!a) return;
   overlayKind = "workout"; keepAwake(true);
+  const restSec = typeof a.rest === "number" ? a.rest : store.rest;
   const q0 = () => a.queue[a.i];
   const end = () => { finishActive(); closeOverlay(); render(); };
   const header = () => `<div class="row"><span class="mute grow">${esc(a.plan.name)} · ${Math.min(a.i + 1, a.queue.length)}/${a.queue.length}</span>
@@ -277,7 +340,7 @@ function runWorkout() {
 
   const rest = () => {
     if (a.i >= a.queue.length) return end();
-    if (!a.restEnd || a.phase !== "rest") { a.phase = "rest"; a.restEnd = Date.now() + store.rest * 1000; save(); }
+    if (!a.restEnd || a.phase !== "rest") { a.phase = "rest"; a.restEnd = Date.now() + restSec * 1000; save(); }
     if (a.restEnd <= Date.now()) return step();
     const nx = q0(), o = showOverlay(`${header()}<h2>Dinlen</h2><div class="big" id="t"></div>
       <p class="mute center">Sıradaki: ${esc(exById(nx.ex).name)} — set ${nx.set}/${nx.of}</p>
@@ -300,17 +363,24 @@ function runWorkout() {
     const q = q0(), ex = exById(q.ex), isTime = ex.type === "time";
     const prev = a.queue.slice(0, a.i).reverse().find(x => x.ex === q.ex && x.done !== null), last = lastOf(q.ex);
     const lastW = prev ? setW(prev.done) : (last ? setW(last[last.length - 1]) : 0);
+    /* Çift ilerleme: geçen sefer tüm setlerde hedefe ulaşıldıysa yükü ya da zorluğu artır */
+    const hint = !prev && last && last.length >= q.of && last.every(x => setR(x) >= q.target)
+      ? (isTime ? "Geçen sefer tüm setleri tamamladın: bugün 5–10 sn daha uzun tutmayı dene."
+        : lastW ? "Geçen sefer tüm setlerde hedefe ulaştın: bugün ağırlığı biraz artır (≈%5, 1–2,5 kg)."
+        : "Geçen sefer tüm setlerde hedefe ulaştın: 1–2 tekrar ekle ya da daha zor bir varyasyona geç.")
+      : "";
     const o = showOverlay(`${header()}
       <h2 class="exname">${esc(ex.name)}</h2><span class="tag">${esc(ex.group)}</span>
       <div id="fig" class="fig"></div><p class="mute">${esc(ex.tip || "")}</p><p>Set <b>${q.set}/${q.of}</b> · hedef <b>${q.target} ${unit(ex)}</b></p>
       ${isTime ? `<div class="big" id="sw">${fmtTime(q.target)}</div><div class="row"><button class="grow" id="go">▶ Başlat</button></div>` : ""}
       ${last ? `<p class="mute">Geçen sefer: ${last.map(fmtSet).join(" / ")}</p>` : ""}
+      ${hint ? `<div class="card hint">📈 ${hint}</div>` : ""}
       <div class="card row"><span class="grow">Yapılan ${unit(ex)}</span><input class="n" id="val" type="number" inputmode="numeric" min="0" value="${q.target}"></div>
       ${isTime ? "" : `<div class="card row"><span class="grow">Ağırlık (kg)</span><input class="n" id="wt" type="text" inputmode="decimal" placeholder="0" value="${lastW ? String(lastW).replace(".", ",") : ""}"></div>`}
       <div class="row"><button class="grow" id="next">Seti bitir ✓</button><button class="ghost" id="skipSet">Seti atla</button></div>`);
     wire(o);
     mountFigure($("#fig", o), ex, 260, true);
-    const advance = () => { a.i++; a.lastAt = Date.now(); save(); a.i < a.queue.length ? (store.rest ? rest() : step()) : end(); };
+    const advance = () => { a.i++; a.lastAt = Date.now(); save(); a.i < a.queue.length ? (restSec ? rest() : step()) : end(); };
     $("#next", o).onclick = () => {
       stopTimer();
       const v = Math.max(0, Math.round(num($("#val", o).value))), kg = isTime ? 0 : Math.max(0, num($("#wt", o).value));
@@ -342,7 +412,9 @@ function runWorkout() {
 
 /* ================= Hareketler ================= */
 function viewLibrary(v) {
-  v.innerHTML = `<input id="q" type="search" placeholder="Hareket ara…"><div id="list"></div>
+  v.innerHTML = `<input id="q" type="search" placeholder="Hareket ara…">
+    <label class="row" style="margin-top:8px"><input type="checkbox" id="lf" class="chk" ${store.libFilter ? "checked" : ""}><span class="grow">Yalnızca aletlerime uygun olanlar</span></label>
+    <div id="list"></div>
     <h2>Kendi hareketini ekle</h2>
     <div class="card"><input id="cn" placeholder="Hareket adı" maxlength="40" style="margin-bottom:8px"><div class="row">
     <input id="cg" placeholder="Kas grubu" maxlength="20"><select id="ct" style="width:auto"><option value="reps">Tekrar</option><option value="time">Süre</option></select></div>
@@ -350,7 +422,7 @@ function viewLibrary(v) {
   const draw = () => {
     const q = $("#q", v).value.toLocaleLowerCase("tr"), list = $("#list", v); list.innerHTML = "";
     const groups = {};
-    visibleEx().filter(e => (e.name + " " + e.group).toLocaleLowerCase("tr").includes(q)).forEach(e => (groups[e.group] = groups[e.group] || []).push(e));
+    visibleEx().filter(e => (e.name + " " + e.group).toLocaleLowerCase("tr").includes(q) && (!store.libFilter || (e.eq || []).every(x => store.profile.equipment.includes(x)))).forEach(e => (groups[e.group] = groups[e.group] || []).push(e));
     const keys = Object.keys(groups).sort((a, b) => a.localeCompare(b, "tr"));
     if (!keys.length) list.innerHTML = `<div class="mute" style="margin-top:10px">Sonuç yok.</div>`;
     keys.forEach(g => {
@@ -358,7 +430,7 @@ function viewLibrary(v) {
       groups[g].forEach(e => {
         const c = document.createElement("div"); c.className = "card row";
         const custom = store.custom.some(x => x.id === e.id);
-        c.innerHTML = `<div class="thumb"></div><div class="grow"><b>${esc(e.name)}</b> <span class="tag">${e.type === "time" ? "süre" : "tekrar"}</span><div class="mute">${esc(e.tip || "")}</div></div>${custom ? '<button class="sm danger" aria-label="Sil">Sil</button>' : ""}`;
+        c.innerHTML = `<div class="thumb"></div><div class="grow"><b>${esc(e.name)}</b> <span class="tag">${e.type === "time" ? "süre" : "tekrar"}</span>${(e.eq || []).map(x => `<span class="tag eq">${esc(EQUIPMENT.find(q => q.id === x).name.split(" (")[0])}</span>`).join("")}<div class="mute">${esc(e.tip || "")}</div></div>${custom ? '<button class="sm danger" aria-label="Sil">Sil</button>' : ""}`;
         mountFigure(c.querySelector(".thumb"), e, 80, false);
         if (custom) c.querySelector("button").onclick = async () => {
           if (!(await ask("“" + e.name + "” listeden kaldırılsın mı? Geçmiş kayıtların korunur.", { ok: "Kaldır", danger: true }))) return;
@@ -369,6 +441,10 @@ function viewLibrary(v) {
     });
   };
   $("#q", v).oninput = draw;
+  $("#lf", v).onchange = e => {
+    store.libFilter = e.target.checked; save(); draw();
+    if (store.libFilter && !store.profile.set) toast("Aletlerini Bugün → Bana program oluştur bölümünden seçebilirsin");
+  };
   $("#cadd", v).onclick = () => {
     const name = $("#cn", v).value.trim(); if (!name) return info("Hareket adı yaz.");
     store.custom.push({ id: "c_" + uid(), name, group: $("#cg", v).value.trim() || "Diğer", type: $("#ct", v).value, tip: "" });

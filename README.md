@@ -3,7 +3,9 @@
 Türkçe arayüzlü, çevrimdışı çalışan egzersiz takip uygulaması (PWA). Sunucu gerektirmez; veriler tarayıcıda (localStorage) tutulur.
 
 ## Özellikler
-- 20 hazır hareket (çoğu için animasyonlu çubuk figür) + kendi hareketini ekleme
+- **Program oluşturucu:** aletlerini (dumbbell, kettlebell, halter, bench, barfiks barı, direnç bandı, paralel bar) ve seviyeni (başlangıç/orta/ileri) seç; haftalık program hazırlanır (`generator.js`)
+- 71 hareket (animasyonlu çubuk figürler, alet etiketleri) + kendi hareketini ekleme
+- İlerleme önerisi: hedefi tutturduğunda yük/tekrar artırmayı önerir
 - Hazır programlar ve özel program oluşturma
 - Set set antrenman akışı, süreli hareketler için sayaç, set arası dinlenme zamanlayıcısı
 - Ağırlık (kg) takibi, "geçen sefer" hatırlatması, kişisel rekorlar ve toplam hacim
@@ -46,3 +48,8 @@ Yeni sürüm yayınlamak:
 3. Commit + varsayılan dala push. Kurulu uygulamalar güncellemeyi alır.
 
 Not: Güncelleme adresinin çalışması için deponun herkese açık olması gerekir (özel depoda raw dosyalar 404 döner; uygulama bu durumda "güncelleme sunucusu bulunamadı" der ve normal çalışmaya devam eder).
+
+## Program oluşturucunun dayanakları
+- ACSM (2009) *Progression Models in Resistance Training for Healthy Adults*: başlangıç 2–3 gün/hafta ve 8–12 tekrar, orta 3–4 gün, ileri 4–5 gün; ilerledikçe daha ağır yük ve hacim. https://pubmed.ncbi.nlm.nih.gov/19204579/
+- r/bodyweightfitness *Recommended Routine*: squat, itme, çekme, kalça menteşesi ve karın hareketlerini dengeleyen tüm vücut yapısı; 3 set, ~90 sn dinlenme.
+- Yaygın bölünmeler: 4 günlük üst/alt, 6 günlük itme/çekme/bacak (ör. muscleandstrength.com dumbbell/kettlebell programları).

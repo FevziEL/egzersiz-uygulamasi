@@ -17,9 +17,21 @@ const POSES = {
   calf:    { a: S, b: [100,12,100,26,100,60,100,44,100,58,100,82,104,106] },
   highknee:{ a: S, b: [100,20,100,34,100,68,112,54,120,44,124,62,110,84] },
   jacks:   { a: S, b: [100,20,100,34,100,68,104,20,106,4,108,90,116,112] },
+  hinge:   { a: [100,20,100,34,100,68,100,52,100,70,100,90,100,112], b: [126,50,114,56,82,72,112,76,112,94,86,92,82,112] },
+  press:   { a: [40,78,58,82,112,82,62,64,58,46,146,82,150,112], b: [40,78,58,82,112,82,74,72,60,66,146,82,150,112], bench: 88 },
   row:     { a: [108,52,96,58,60,76,98,78,98,98,70,94,66,112], b: [108,52,96,58,60,76,78,62,94,76,70,94,66,112] }
 };
-const FIG_MAP = { diamond: "pushup", sideplank: "plank", run: "highknee" };
+const FIG_MAP = {
+  diamond: "pushup", sideplank: "plank", run: "highknee", kneepush: "pushup", inclinepush: "pushup", pikepush: "pushup",
+  bulgarian: "lunge", dblunge: "lunge", kblunge: "lunge", stepup: "lunge", gobletdb: "squat", kbgoblet: "squat", bbsquat: "squat",
+  singlehinge: "hinge", dbrdl: "hinge", kbdl: "hinge", kbswing: "hinge", deadlift: "hinge", bbrdl: "hinge", bandgm: "hinge",
+  dbhip: "glute", hipthrust: "glute", dbcalf: "calf", farmer: "calf",
+  dbpress: "press", dbfloor: "press", dbincline: "press", bbbench: "press", bandpress: "press", dbpullover: "press",
+  ohp: "shoulder", kbpress: "shoulder", row: "row", kbrow: "row", bbrow: "row", bandrow: "row", tablerow: "row", reardelt: "row",
+  hammer: "curl", bbcurl: "curl", bandcurl: "curl", dbext: "shoulder", bandpushdown: "curl", lateral: "jacks", bandpullapart: "jacks",
+  negpull: "pullup", chinup: "pullup", bandpulldown: "pullup", hangknee: "pullup",
+  mountain: "highknee", deadbug: "legraise", birddog: "plank", superman: "plank", snowangel: "plank", kbtgu: "glute"
+};
 const GROUP_ICON = { "Göğüs": "🫁", "Sırt": "🧗", "Bacak": "🦵", "Omuz": "🏋️", "Kol": "💪", "Triceps": "💪", "Karın": "🎯", "Kardiyo": "🏃", "Diğer": "⭐" };
 const figures = new Set();
 const reduce = window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -35,6 +47,7 @@ function mountFigure(container, ex, w, animate = true) {
   const svg = el("svg", { viewBox: "0 0 200 120", width: w, height: w * 0.6, role: "img", "aria-label": ex.name });
   svg.appendChild(el("line", { x1: 4, y1: 113, x2: 196, y2: 113, stroke: "currentColor", opacity: .25, "stroke-width": 2 }));
   if (P.bar) svg.appendChild(el("line", { x1: 70, y1: P.bar, x2: 130, y2: P.bar, stroke: "currentColor", "stroke-width": 4, "stroke-linecap": "round" }));
+  if (P.bench) svg.appendChild(el("line", { x1: 30, y1: P.bench, x2: 124, y2: P.bench, stroke: "currentColor", opacity: .45, "stroke-width": 6 }));
   if (P.wall) svg.appendChild(el("line", { x1: P.wall, y1: 4, x2: P.wall, y2: 113, stroke: "currentColor", opacity: .4, "stroke-width": 4 }));
   const st = { fill: "none", stroke: "#14b8a6", "stroke-width": 6, "stroke-linecap": "round", "stroke-linejoin": "round" };
   const torso = el("polyline", st), arm = el("polyline", st), leg = el("polyline", st);
