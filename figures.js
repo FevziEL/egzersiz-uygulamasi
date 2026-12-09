@@ -26,8 +26,8 @@ const reduce = window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)
 const NS = "http://www.w3.org/2000/svg";
 const el = (n, a) => { const e = document.createElementNS(NS, n); for (const k in a) e.setAttribute(k, a[k]); return e; };
 
-/* container içine animasyonlu figür koyar; poz yoksa emoji koyar */
-function mountFigure(container, ex, w) {
+/* container içine figür koyar (animate=false ise sabit poz); poz yoksa emoji koyar */
+function mountFigure(container, ex, w, animate = true) {
   const key = POSES[ex.id] ? ex.id : FIG_MAP[ex.id];
   const P = POSES[key];
   container.innerHTML = "";
@@ -42,7 +42,7 @@ function mountFigure(container, ex, w) {
   [leg, torso, arm, head].forEach(n => svg.appendChild(n));
   container.appendChild(svg);
   const f = { svg, P, torso, arm, leg, head, t0: performance.now() };
-  figures.add(f); draw(f, 0);
+  if (animate) { figures.add(f); draw(f, 0); } else draw(f, 0.5);   // küçük görseller sabit (pil dostu)
 }
 function draw(f, t) {
   const k = (1 - Math.cos(t * Math.PI * 2)) / 2, a = f.P.a, b = f.P.b;

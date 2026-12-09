@@ -1,0 +1,21 @@
+{
+ "version": "1.1.0",
+ "build": 2,
+ "minApk": 2,
+ "files": {
+  "index.html": "0f8fb68ddd52a7c5af4832ae94fded37c0943192e4ea47a6bd7109f945740943",
+  "style.css": "64eaf5e78a584f6d0fdd62487921486dd2caefecbeb503d49d18357a40049003",
+  "app.js": "c8c2d0b07a2ed9a083cf47af99052beb8ec507cc6d77e59cddfc61b20853f54d",
+  "exercises.js": "e23acee04a4b79c5f089aa4f3108feebd8f7c1722afc8a556280726c96507273",
+  "figures.js": "661a6e40c6618b76cb03a6b6e1df5e639ac0d0e735e207f91c45ccbf24f5d019",
+  "version.js": "6404547b5f34de13276e7ae70b6c7c07fc149e84929e1c197dae07a0485c4ed8",
+  "manifest.json": "ef75d4794aef3ef81ae2c900ff17c57e7bea41bb39049f12d71ea1c145dab7ac",
+  "icons/icon.svg": "0c435e107a9b48afa29ab956add6dd920202c75d9fb365f347d92a18c458877f",
+  "migrate.html": "f8ce6097a7c1e8799e2e7f426243319291a0615a700db8b915935819ff3ce901"
+ },
+ "apk": {
+  "versionCode": 2,
+  "versionName": "1.1.0",
+  "url": "https://github.com/FevziEL/egzersiz-uygulamasi/releases/latest/download/Egzersiz.apk"
+ }
+}

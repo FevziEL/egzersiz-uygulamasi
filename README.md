@@ -30,4 +30,19 @@ cd android
 echo "sdk.dir=/Android/SDK/YOLU" > local.properties
 gradle assembleDebug        # çıktı: app/build/outputs/apk/debug/app-debug.apk
 ```
-Gereken: JDK 17+, Android SDK (platform 34, build-tools 34). Yedek dışa aktarma Android'de paylaşım menüsünü açar.
+Gereken: JDK 17+, Android SDK (platform 34, build-tools 34). Güncelleyici testleri: `gradle testDebugUnitTest`.
+
+**Önemli:** Yeni APK'lar eskisinin üzerine ancak aynı imza anahtarıyla kurulur. Anahtarı (debug.keystore) kaybetme; kaybedilirse kullanıcıların uygulamayı silip yeniden kurması (ve verileri yedekten geri yüklemesi) gerekir.
+
+## Otomatik güncelleme
+Android uygulaması açılışta (en fazla 6 saatte bir) ve "Yenilikler → Güncellemeleri denetle" ile
+`https://raw.githubusercontent.com/FevziEL/egzersiz-uygulamasi/HEAD/update.json` dosyasına bakar.
+Yeni yapı varsa web dosyalarını indirir, her birini SHA-256 ile doğrular ve "Şimdi yenile" ile uygular; APK'yı yeniden kurmak gerekmez.
+Yerel (native) kod değiştiyse `minApk` artırılır; uygulama yeni APK'yı indirme bağlantısı gösterir (GitHub Releases'teki `Egzersiz.apk`).
+
+Yeni sürüm yayınlamak:
+1. `version.js`: `APP_VERSION`, `APP_BUILD` (+1) ve `CHANGELOG`'u güncelle. Native kod değiştiyse `android/app/build.gradle` versionCode'u ve `MIN_APK`'yı artır.
+2. `python3 tools/release.py` → `update.json` ve `sw.js` güncellenir.
+3. Commit + varsayılan dala push. Kurulu uygulamalar güncellemeyi alır.
+
+Not: Güncelleme adresinin çalışması için deponun herkese açık olması gerekir (özel depoda raw dosyalar 404 döner; uygulama bu durumda "güncelleme sunucusu bulunamadı" der ve normal çalışmaya devam eder).
