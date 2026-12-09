@@ -135,10 +135,11 @@ function startWorkout(plan) {
     const q = queue[w.i], ex = exById(q.ex), isTime = ex.type === "time";
     const o = showOverlay(`<div class="row"><span class="mute grow">${esc(plan.name)} · ${w.i + 1}/${queue.length}</span><button class="sm danger" id="quit">Bitir</button></div>
       <h2 style="font-size:24px">${esc(ex.name)}</h2><span class="tag">${esc(ex.group)}</span>
-      <p class="mute">${esc(ex.tip || "")}</p><p>Set <b>${q.set}/${q.of}</b> · hedef <b>${q.target} ${unit(ex)}</b></p>
+      <div id="fig" class="fig"></div><p class="mute">${esc(ex.tip || "")}</p><p>Set <b>${q.set}/${q.of}</b> · hedef <b>${q.target} ${unit(ex)}</b></p>
       ${isTime ? `<div class="big" id="sw">${fmtTime(q.target)}</div><div class="row"><button class="grow" id="go">Başlat</button></div>` : ""}
       <div class="card row"><span class="grow">Yapılan ${unit(ex)}</span><input class="n" id="val" type="number" min="0" value="${q.target}"></div>
       <div class="row"><button class="grow" id="next">Seti bitir ✓</button><button class="ghost" id="skipSet">Atla</button></div>`);
+    mountFigure($("#fig", o), ex, 260);
     const val = () => Math.max(0, +$("#val", o).value || 0);
     $("#next", o).onclick = () => { stop(); q.done = val(); w.i++; w.i < queue.length ? rest() : finish(); };
     $("#skipSet", o).onclick = () => { stop(); w.i++; step(); };
@@ -174,7 +175,8 @@ function viewLibrary(v) {
       groups[g].forEach(e => {
         const c = document.createElement("div"); c.className = "card row";
         const custom = store.custom.some(x => x.id === e.id);
-        c.innerHTML = `<div class="grow"><b>${esc(e.name)}</b> <span class="tag">${e.type === "time" ? "süre" : "tekrar"}</span><div class="mute">${esc(e.tip || "")}</div></div>${custom ? '<button class="sm danger">Sil</button>' : ""}`;
+        c.innerHTML = `<div class="thumb"></div><div class="grow"><b>${esc(e.name)}</b> <span class="tag">${e.type === "time" ? "süre" : "tekrar"}</span><div class="mute">${esc(e.tip || "")}</div></div>${custom ? '<button class="sm danger">Sil</button>' : ""}`;
+        mountFigure(c.querySelector(".thumb"), e, 80);
         if (custom) c.querySelector("button").onclick = () => { store.custom = store.custom.filter(x => x.id !== e.id); save(); draw(); };
         list.appendChild(c);
       });
