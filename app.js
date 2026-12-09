@@ -21,6 +21,11 @@ function normalize(d) {
   const lv = [1, 2, 3].includes(pr.level) ? pr.level : 1;
   d.profile = { equipment: arr(pr.equipment).filter(e => EQUIPMENT.some(x => x.id === e)), level: lv, days: typeof pr.days === "number" ? pr.days : LEVELS[lv].days[LEVELS[lv].days.length - 1], set: !!pr.set };
   d.libFilter = !!d.libFilter;
+  const bool = (v, def) => typeof v === "boolean" ? v : def;
+  d.autoProgress = bool(d.autoProgress, true); d.warmup = bool(d.warmup, true); d.sound = bool(d.sound, true); d.voice = bool(d.voice, false);
+  d.body = arr(d.body).filter(b => b && typeof b.t === "number");
+  d.lastBackup = typeof d.lastBackup === "number" ? d.lastBackup : 0;
+  d.backupSnooze = typeof d.backupSnooze === "number" ? d.backupSnooze : 0;
   return d;
 }
 function load() {
@@ -126,6 +131,8 @@ function viewToday(v) {
     <div class="mute">${todayDone ? todayDone + " antrenman tamamlandı 🎉" : "Bugün henüz antrenman yok."}</div></div>
     ${a ? `<div class="card hl"><b>Yarım kalan antrenman</b><div class="mute">${esc(a.plan.name)} · ${a.queue.filter(q => q.done !== null).length}/${a.queue.length} set tamamlandı</div>
       <div class="row" style="margin-top:8px"><button class="grow" id="resume">Devam et</button><button class="ghost" id="endActive">Bitir ve kaydet</button></div></div>` : ""}
+    ${backupDue() ? `<div class="card hint"><b>💾 Yedek alma zamanı</b><div class="mute">${store.lastBackup ? "Son yedek " + Math.floor((Date.now() - store.lastBackup) / DAY_MS) + " gün önce." : "Henüz hiç yedek almadın."} Verilerin yalnızca bu cihazda duruyor.</div>
+      <div class="row" style="margin-top:8px"><button class="grow" id="bkNow">Şimdi yedekle</button><button class="ghost" id="bkLater">Sonra</button></div></div>` : ""}
     ${remindDue() ? `<div class="card hl remind-banner">⏰ Antrenman vaktin geldi! Bugün henüz bir şey yapmadın.</div>` : ""}
     <div class="card"><div class="row"><b class="grow">Haftalık hedef</b><span>${wc}/${store.goal} gün</span></div>
       <div class="meter"><i style="width:${Math.min(100, wc / store.goal * 100)}%"></i></div>
@@ -137,29 +144,43 @@ function viewToday(v) {
     <h2>Programlarım</h2><div id="plans"></div>
     <button id="newPlan" class="ghost">+ Yeni program</button>
     <h2>Hazır programlar</h2><div id="tpls"></div>
-    <h2>Ayarlar</h2><div class="card row"><span class="grow">Set arası dinlenme (sn)</span><input class="n" id="rest" type="number" inputmode="numeric" min="0" max="600" value="${store.rest}"></div>
+    <details class="settings"><summary><h2>⚙️ Ayarlar</h2></summary>
+    <div class="card row"><span class="grow">Set arası dinlenme (sn)<div class="mute">Programda ayrıca belirtilmemişse</div></span><input class="n" id="rest" type="number" inputmode="numeric" min="0" max="600" value="${store.rest}"></div>
     <div class="card row"><span class="grow">Haftalık hedef (gün)</span><input class="n" id="goal" type="number" inputmode="numeric" min="1" max="7" value="${store.goal}"></div>
     <div class="card"><label class="row"><span class="grow">Günlük hatırlatma</span><input type="checkbox" id="rOn" class="chk" ${store.remind.on ? "checked" : ""}></label>
       <div class="row" style="margin-top:8px"><span class="grow">Saat</span><input type="time" id="rTime" style="width:auto" value="${store.remind.time}"></div>
-      <div class="mute" style="margin-top:6px">${native ? "O gün antrenman yapmadıysan seçtiğin saatte bildirim gelir (uygulama kapalı olsa da)." : "Tarayıcıda hatırlatma yalnızca uygulama açıkken/arka plandayken çalışır."}</div></div>`;
+      <div class="mute" style="margin-top:6px">${native ? "O gün antrenman yapmadıysan seçtiğin saatte bildirim gelir (uygulama kapalı olsa da)." : "Tarayıcıda hatırlatma yalnızca uygulama açıkken/arka plandayken çalışır."}</div></div>
+    ${[["autoProgress", "Otomatik ilerleme", "Bir programdaki tüm setlerde hedefe ulaşınca bir sonraki sefer için tekrar ya da ağırlık hedefi artar."],
+       ["warmup", "Antrenman öncesi ısınma", "Başlarken ~5 dakikalık yönlendirmeli dinamik ısınma."],
+       ["sound", "Sesler", "Dinlenme ve süreli setlerde son 3 saniye bipi ve bitiş sesi."],
+       ["voice", "Sesli yönlendirme", voiceSupported() ? "Hareket adını ve set bilgisini sesli söyler." : "Bu cihazda desteklenmiyor; Android uygulamasında bir sonraki uygulama sürümüyle gelecek."]]
+      .map(([k, t, d]) => `<label class="card row"><span class="grow">${t}<div class="mute">${d}</div></span><input type="checkbox" class="chk opt" data-k="${k}" ${store[k] ? "checked" : ""} ${k === "voice" && !voiceSupported() ? "disabled" : ""}></label>`).join("")}
+    </details>`;
   if (a) {
     $("#resume", v).onclick = () => runWorkout();
     $("#endActive", v).onclick = async () => { if (await ask("Antrenman bitirilsin mi? Tamamlanan setler kaydedilir.")) { finishActive(); render(); } };
   }
   $("#wizard", v).onclick = openWizard;
+  v.querySelectorAll(".opt").forEach(c => c.onchange = () => { store[c.dataset.k] = c.checked; save(); if (c.dataset.k === "voice" && c.checked) say("Sesli yönlendirme açık"); });
+  if ($("#bkNow", v)) { $("#bkNow", v).onclick = () => exportBackup(); $("#bkLater", v).onclick = () => { store.backupSnooze = Date.now() + 7 * DAY_MS; save(); render(); }; }
   const gen = store.plans.filter(p => p.prog), own = store.plans.filter(p => !p.prog);
   if (gen.length) {
     const g = $("#gen", v);
-    g.innerHTML = `<h2>Haftalık programım</h2><div class="mute" style="margin:-4px 0 8px">📅 ${esc(gen[0].note || "")}</div>`;
-    gen.forEach(p => g.appendChild(planCard(p)));
+    const nx = nextGenPlan();
+    g.innerHTML = `<h2>Haftalık programım</h2><div class="mute" style="margin:-4px 0 8px">📅 ${esc(gen[0].note || "")}</div>
+      <div class="card next"><div class="mute">${nx.doneToday ? "Bugünkü antrenman tamam ✓ · Sıradaki gün" : "Sıradaki antrenman"}</div>
+      <div class="row"><b class="grow big2">${esc(nx.plan.name)}</b><button id="goNext">▶ Başla</button></div>
+      <div class="mute">${nx.plan.items.map(i => esc(exById(i.ex).name)).join(" · ")}</div></div>`;
+    $("#goNext", g).onclick = () => startWorkout(nx.plan);
+    gen.forEach(p => g.appendChild(planCard(p, p === nx.plan)));
   }
   const pl = $("#plans", v);
   if (!own.length) pl.innerHTML = `<div class="mute">${gen.length ? "Kendi programlarını da ekleyebilirsin." : "Henüz program yok. Yukarıdan program oluştur, hazır bir program ekle ya da kendin hazırla."}</div>`;
   own.forEach(p => pl.appendChild(planCard(p)));
-  function planCard(p) {
+  function planCard(p, isNext) {
     const c = document.createElement("div"); c.className = "card";
-    c.innerHTML = `<div class="row"><b class="grow">${esc(p.name)}</b><button class="sm" data-a="go">Başla</button><button class="sm ghost" data-a="edit">Düzenle</button></div>
-      <div class="mute">${p.items.map(i => esc(exById(i.ex).name) + " " + i.sets + "×" + i.target).join(" · ")}</div>`;
+    c.innerHTML = `<div class="row"><b class="grow">${esc(p.name)}${isNext ? ' <span class="tag new">sıradaki</span>' : ""}</b><button class="sm" data-a="go">Başla</button><button class="sm ghost" data-a="edit">Düzenle</button></div>
+      <div class="mute">${p.items.map(i => esc(exById(i.ex).name) + " " + i.sets + "×" + i.target + (i.w ? " @" + fmtKg(i.w) + "kg" : "")).join(" · ")}</div>`;
     c.onclick = e => { const act = e.target.dataset.a; if (act === "go") startWorkout(p); if (act === "edit") editPlan(p); };
     return c;
   }
@@ -222,11 +243,15 @@ function editPlan(plan, isNew) {
     if (!p.items.length) $("#items", o).innerHTML = `<div class="mute">Aşağıdan hareket ekle.</div>`;
     p.items.forEach((it, i) => {
       const ex = exById(it.ex), r = document.createElement("div"); r.className = "card row";
-      r.innerHTML = `<button class="sm ghost" data-a="up" aria-label="Yukarı taşı" ${i ? "" : "disabled"}>↑</button><span class="grow">${esc(ex.name)}</span>
+      r.innerHTML = `<button class="sm ghost" data-a="up" aria-label="Yukarı taşı" ${i ? "" : "disabled"}>↑</button><span class="grow">${esc(ex.name)}${it.w ? ` <span class="mute">@${fmtKg(it.w)} kg</span>` : ""}</span><button class="sm ghost" data-a="swap" aria-label="Hareketi değiştir">🔄</button>
         <input class="n" data-f="sets" type="number" inputmode="numeric" min="1" value="${it.sets}" aria-label="Set"><span>×</span>
         <input class="n" data-f="target" type="number" inputmode="numeric" min="1" value="${it.target}" aria-label="${unit(ex)}"><button class="sm danger" data-a="del" aria-label="Kaldır">✕</button>`;
       r.querySelectorAll("input").forEach(inp => inp.oninput = () => { it[inp.dataset.f] = Math.max(1, Math.round(num(inp.value)) || 1); });
       r.querySelector('[data-a="del"]').onclick = () => { keepName(); p.items.splice(i, 1); draw(); };
+      r.querySelector('[data-a="swap"]').onclick = async () => {
+        keepName(); const pick = await pickAlternative(it.ex, false); if (!pick) return;
+        const to = exById(pick.id); it.target = convertTarget(ex, to, it.target); it.ex = to.id; delete it.w; delete it.base; draw();
+      };
       r.querySelector('[data-a="up"]').onclick = () => { keepName(); p.items.splice(i - 1, 0, p.items.splice(i, 1)[0]); draw(); };
       $("#items", o).appendChild(r);
     });
@@ -235,6 +260,7 @@ function editPlan(plan, isNew) {
       keepName(); p.name = p.name.trim() || "Programım";
       if (!p.items.length) return info("En az bir hareket ekle.");
       const i = store.plans.findIndex(x => x.id === p.id);
+      if (p.prog) p.edited = true;
       if (i >= 0) store.plans[i] = p; else store.plans.push(p);
       save(); closeOverlay(); render();
     };
@@ -255,7 +281,7 @@ function openWizard() {
     <h2>1. Hangi aletlerin var?</h2>
     <div class="chips" id="wEq">${EQUIPMENT.map(e => `<label class="chip"><input type="checkbox" value="${e.id}" ${pr.equipment.includes(e.id) ? "checked" : ""}><span>${e.icon} ${esc(e.name)}</span></label>`).join("")}</div>
     <div class="mute">Hiçbiri seçilmezse yalnızca vücut ağırlığı (sandalye, masa gibi ev eşyaları) kullanılır.</div>
-    <h2>2. Seviyen</h2>
+    <div class="row"><h2 class="grow">2. Seviyen</h2><button class="sm ghost" id="wTest">Seviyemi bilmiyorum</button></div>
     <div id="wLv">${[1, 2, 3].map(l => `<label class="card row lv"><input type="radio" name="lv" value="${l}" ${pr.level === l ? "checked" : ""}><div class="grow"><b>${LEVELS[l].name}</b><div class="mute">${esc(LEVELS[l].desc)}</div></div></label>`).join("")}</div>
     <h2>3. Haftada kaç gün?</h2><div class="chips" id="wDays"></div>
     <h2>Önizleme</h2><div id="wPrev"></div>
@@ -281,9 +307,14 @@ function openWizard() {
   $("#wDays", o).onchange = e => { pr.days = +e.target.value; preview(); };
   $("#wShuffle", o).onclick = () => { seed = (seed * 7919 + 13) % 1000003; preview(); };
   $("#wClose", o).onclick = closeOverlay;
+  $("#wTest", o).onclick = async () => {
+    const lv = await levelTest(); if (!lv) return;
+    pr.level = lv; o.querySelector(`#wLv input[value="${lv}"]`).checked = true; days(); preview();
+  };
   $("#wSave", o).onclick = async () => {
     const r = generateProgram(pr, seed), had = store.plans.some(p => p.prog);
-    if (had && !(await ask("Önceki oluşturulan programın yerine geçsin mi? Kendi programların ve geçmişin korunur.", { ok: "Değiştir" }))) return;
+    const edited = store.plans.filter(p => p.prog && p.edited).length;
+    if (had && !(await ask("Önceki oluşturulan programın yerine geçsin mi?" + (edited ? ` Düzenlediğin ${edited} program günü ve otomatik ilerlemeyle artan hedefler de değişecek.` : "") + " Kendi programların ve geçmişin korunur.", { ok: "Değiştir", danger: !!edited }))) return;
     const prog = uid();
     store.plans = store.plans.filter(p => !p.prog).concat(r.plans.map(p => ({ id: uid(), prog, note: r.plan, name: p.name, rest: p.rest, items: p.items })));
     store.profile = { equipment: pr.equipment, level: pr.level, days: r.days, set: true };
@@ -300,9 +331,10 @@ async function startWorkout(plan) {
   if (store.active && !(await ask("Yarım kalan bir antrenman var. Onu kaydedip yenisine başlansın mı?", { ok: "Başla" }))) return;
   if (store.active) finishActive();
   const queue = [];
-  plan.items.forEach(it => { for (let s = 1; s <= it.sets; s++) queue.push({ ex: it.ex, set: s, of: it.sets, target: it.target, done: null }); });
+  plan.items.forEach((it, idx) => { for (let s = 1; s <= it.sets; s++) queue.push({ ex: it.ex, set: s, of: it.sets, target: it.target, done: null, item: idx }); });
   if (!queue.length) return info("Bu programda hareket yok.");
-  store.active = { plan: { name: plan.name }, queue, i: 0, start: Date.now(), phase: "step", restEnd: 0, rest: typeof plan.rest === "number" ? plan.rest : store.rest };
+  store.active = { plan: { name: plan.name }, planId: plan.id, queue, i: 0, start: Date.now(), phase: store.warmup ? "warmup" : "step", wi: 0, restEnd: 0,
+    rest: typeof plan.rest === "number" ? plan.rest : store.rest, pausedMs: 0, pausedAt: 0, touch: Date.now() };
   save(); runWorkout();
 }
 
@@ -311,16 +343,22 @@ function finishActive() {
   stopTimer(); keepAwake(false);
   const done = a.queue.filter(q => q.done !== null);
   if (done.length) {
-    const map = {};
+    const map = Object.create(null);
     done.forEach(q => (map[q.ex] = map[q.ex] || []).push(q.done));
     const end = a.lastAt || Date.now();
-    store.logs.push({ id: uid(), plan: a.plan.name, start: a.start, dur: Math.round((end - a.start) / 1000), entries: Object.keys(map).map(ex => ({ ex, sets: map[ex] })) });
-    toast("Antrenman kaydedildi 💪");
+    const log = { id: uid(), plan: a.plan.name, planId: a.planId, start: a.start, dur: Math.max(0, Math.round((end - a.start - (a.pausedMs || 0)) / 1000)), entries: Object.keys(map).map(ex => ({ ex, sets: map[ex] })) };
+    store.logs.push(log);
+    const prs = personalRecords(log), prog = applyProgression(a);
+    store.active = null; save();
+    if (prs.length || prog.length) info("Antrenman kaydedildi 💪" + (prs.length ? "\n\n🏆 Yeni rekor:\n" + prs.join("\n") : "") + (prog.length ? "\n\n📈 Bir sonraki sefer:\n" + prog.join("\n") : ""));
+    else toast("Antrenman kaydedildi 💪");
+    return;
   } else toast("Hiç set tamamlanmadığı için kayıt eklenmedi");
   store.active = null; save();
 }
 
 function pauseWorkout() {
+  if (store.active) { store.active.pausedAt = Date.now(); save(); }
   stopTimer(); keepAwake(false); closeOverlay(); render();
   toast("Antrenman duraklatıldı. Bugün sekmesinden devam edebilirsin.");
 }
@@ -328,6 +366,12 @@ function pauseWorkout() {
 function runWorkout() {
   const a = store.active; if (!a) return;
   overlayKind = "workout"; keepAwake(true);
+  /* Ara verilen süre antrenman süresinden düşülür; uygulama kapanmışsa 5 dk'dan uzun sessizlik de ara sayılır */
+  const now0 = Date.now();
+  if (a.pausedAt) a.pausedMs = (a.pausedMs || 0) + (now0 - a.pausedAt);
+  else if (a.touch && now0 - a.touch > 5 * 60e3 && a.phase !== "rest") a.pausedMs = (a.pausedMs || 0) + (now0 - a.touch);
+  a.pausedAt = 0; a.touch = now0; save();
+  const touch = () => { a.touch = Date.now(); };
   const restSec = typeof a.rest === "number" ? a.rest : store.rest;
   const q0 = () => a.queue[a.i];
   const end = () => { finishActive(); closeOverlay(); render(); };
@@ -338,6 +382,22 @@ function runWorkout() {
     $("#quit", o).onclick = async () => { if (await ask("Antrenman bitirilsin mi? Tamamlanan setler kaydedilir.", { ok: "Bitir" })) end(); };
   };
 
+  const warm = () => {
+    const moves = warmupMoves();
+    if (a.wi >= moves.length) { a.phase = "step"; return step(); }
+    if (!a.wEnd) { a.wEnd = Date.now() + moves[a.wi][1] * 1000; save(); }
+    const [name, , tip] = moves[a.wi], cd = {};
+    const o = showOverlay(`${header()}<h2>🔥 Isınma ${a.wi + 1}/${moves.length}</h2>
+      <h2 class="exname">${esc(name)}</h2><p class="mute">${esc(tip)}</p><div class="big" id="t"></div>
+      <div class="row"><button class="grow" id="wNext">Sonraki ›</button><button class="ghost" id="wSkip">Isınmayı bitir</button></div>`);
+    wire(o); say(name);
+    const nextMove = () => { stopTimer(); a.wi++; a.wEnd = 0; touch(); save(); warm(); };
+    const tk = () => { const left = Math.ceil((a.wEnd - Date.now()) / 1000); $("#t", o).textContent = fmtTime(left); countdownTick(left, cd); if (left <= 0) { beep(); nextMove(); } };
+    $("#wNext", o).onclick = nextMove;
+    $("#wSkip", o).onclick = () => { stopTimer(); a.wi = 99; a.wEnd = 0; a.phase = "step"; save(); step(); };
+    stopTimer(); timer = setInterval(tk, 250); tk();
+  };
+
   const rest = () => {
     if (a.i >= a.queue.length) return end();
     if (!a.restEnd || a.phase !== "rest") { a.phase = "rest"; a.restEnd = Date.now() + restSec * 1000; save(); }
@@ -345,10 +405,12 @@ function runWorkout() {
     const nx = q0(), o = showOverlay(`${header()}<h2>Dinlen</h2><div class="big" id="t"></div>
       <p class="mute center">Sıradaki: ${esc(exById(nx.ex).name)} — set ${nx.set}/${nx.of}</p>
       <div class="row"><button class="grow" id="skip">Atla</button><button class="ghost" id="plus">+15 sn</button></div>`);
-    wire(o);
+    wire(o); say("Dinlen");
+    const cd = {};
     const tick = () => {
       const left = Math.ceil((a.restEnd - Date.now()) / 1000);
       $("#t", o).textContent = fmtTime(left);
+      countdownTick(left, cd);
       if (left <= 0) { stopTimer(); beep(); step(); }
     };
     $("#skip", o).onclick = () => { stopTimer(); step(); };
@@ -362,15 +424,16 @@ function runWorkout() {
     a.phase = "step"; a.restEnd = 0; save();
     const q = q0(), ex = exById(q.ex), isTime = ex.type === "time";
     const prev = a.queue.slice(0, a.i).reverse().find(x => x.ex === q.ex && x.done !== null), last = lastOf(q.ex);
-    const lastW = prev ? setW(prev.done) : (last ? setW(last[last.length - 1]) : 0);
+    const plan = a.planId && store.plans.find(p => p.id === a.planId), pItem = plan && plan.items[q.item] && plan.items[q.item].ex === q.ex ? plan.items[q.item] : null;
+    const lastW = prev ? setW(prev.done) : (pItem && pItem.w) ? pItem.w : (last ? setW(last[last.length - 1]) : 0);
     /* Çift ilerleme: geçen sefer tüm setlerde hedefe ulaşıldıysa yükü ya da zorluğu artır */
-    const hint = !prev && last && last.length >= q.of && last.every(x => setR(x) >= q.target)
+    const hint = !prev && !(store.autoProgress && pItem) && last && last.length >= q.of && last.every(x => setR(x) >= q.target)
       ? (isTime ? "Geçen sefer tüm setleri tamamladın: bugün 5–10 sn daha uzun tutmayı dene."
         : lastW ? "Geçen sefer tüm setlerde hedefe ulaştın: bugün ağırlığı biraz artır (≈%5, 1–2,5 kg)."
         : "Geçen sefer tüm setlerde hedefe ulaştın: 1–2 tekrar ekle ya da daha zor bir varyasyona geç.")
       : "";
     const o = showOverlay(`${header()}
-      <h2 class="exname">${esc(ex.name)}</h2><span class="tag">${esc(ex.group)}</span>
+      <div class="row"><h2 class="exname grow">${esc(ex.name)}</h2><button class="sm ghost" id="swap">🔄 Değiştir</button></div><span class="tag">${esc(ex.group)}</span>
       <div id="fig" class="fig"></div><p class="mute">${esc(ex.tip || "")}</p><p>Set <b>${q.set}/${q.of}</b> · hedef <b>${q.target} ${unit(ex)}</b></p>
       ${isTime ? `<div class="big" id="sw">${fmtTime(q.target)}</div><div class="row"><button class="grow" id="go">▶ Başlat</button></div>` : ""}
       ${last ? `<p class="mute">Geçen sefer: ${last.map(fmtSet).join(" / ")}</p>` : ""}
@@ -380,7 +443,15 @@ function runWorkout() {
       <div class="row"><button class="grow" id="next">Seti bitir ✓</button><button class="ghost" id="skipSet">Seti atla</button></div>`);
     wire(o);
     mountFigure($("#fig", o), ex, 260, true);
-    const advance = () => { a.i++; a.lastAt = Date.now(); save(); a.i < a.queue.length ? (restSec ? rest() : step()) : end(); };
+    if (q.set === 1 || !prev) say(`${ex.name}. ${q.of} set, ${q.target} ${isTime ? "saniye" : "tekrar"}`);
+    $("#swap", o).onclick = async () => {
+      const pick = await pickAlternative(q.ex, !!pItem); if (!pick) return;
+      const from = exById(q.ex), to = exById(pick.id);
+      a.queue.forEach((x, j) => { if (j >= a.i && x.ex === from.id && x.done === null) { x.ex = to.id; x.target = convertTarget(from, to, x.target); } });
+      if (pick.permanent && pItem) { pItem.target = convertTarget(from, to, pItem.target); pItem.ex = to.id; delete pItem.w; delete pItem.base; }
+      save(); stopTimer(); step(); toast("“" + to.name + "” ile değiştirildi");
+    };
+    const advance = () => { a.i++; a.lastAt = Date.now(); touch(); save(); a.i < a.queue.length ? (restSec ? rest() : step()) : end(); };
     $("#next", o).onclick = () => {
       stopTimer();
       const v = Math.max(0, Math.round(num($("#val", o).value))), kg = isTime ? 0 : Math.max(0, num($("#wt", o).value));
@@ -391,10 +462,11 @@ function runWorkout() {
     if (isTime) {
       let startedAt = 0, base = 0;   // base: önceki çalıştırmalarda geçen sn
       const elapsed = () => base + (startedAt ? (Date.now() - startedAt) / 1000 : 0);
-      const go = $("#go", o), sw = $("#sw", o), val = $("#val", o);
+      const go = $("#go", o), sw = $("#sw", o), val = $("#val", o), cd = {};
       const tick = () => {
         const e = elapsed(), left = q.target - e;
         sw.textContent = fmtTime(Math.ceil(Math.max(left, 0)));
+        countdownTick(Math.ceil(left), cd);
         val.value = Math.min(q.target, Math.floor(e));
         if (left <= 0) { stopTimer(); startedAt = 0; base = q.target; val.value = q.target; go.textContent = "↺ Yeniden"; beep(); }
       };
@@ -407,7 +479,7 @@ function runWorkout() {
     }
   };
 
-  a.phase === "rest" && a.restEnd ? rest() : step();
+  a.phase === "warmup" ? warm() : a.phase === "rest" && a.restEnd ? rest() : step();
 }
 
 /* ================= Hareketler ================= */
@@ -421,7 +493,7 @@ function viewLibrary(v) {
     <button id="cadd" style="margin-top:8px">Ekle</button></div>`;
   const draw = () => {
     const q = $("#q", v).value.toLocaleLowerCase("tr"), list = $("#list", v); list.innerHTML = "";
-    const groups = {};
+    const groups = Object.create(null);
     visibleEx().filter(e => (e.name + " " + e.group).toLocaleLowerCase("tr").includes(q) && (!store.libFilter || (e.eq || []).every(x => store.profile.equipment.includes(x)))).forEach(e => (groups[e.group] = groups[e.group] || []).push(e));
     const keys = Object.keys(groups).sort((a, b) => a.localeCompare(b, "tr"));
     if (!keys.length) list.innerHTML = `<div class="mute" style="margin-top:10px">Sonuç yok.</div>`;
@@ -455,13 +527,23 @@ function viewLibrary(v) {
 
 /* ================= Geçmiş ================= */
 function viewHistory(v) {
-  if (!store.logs.length) { v.innerHTML = `<div class="mute">Henüz kayıtlı antrenman yok.</div>`; return; }
-  store.logs.slice().sort((a, b) => b.start - a.start).forEach(l => {
+  const add = document.createElement("button"); add.className = "ghost"; add.style.width = "100%"; add.textContent = "+ Elle antrenman ekle";
+  add.onclick = () => editLog(null); v.appendChild(add);
+  calendarSection(v);
+  if (!store.logs.length) { v.insertAdjacentHTML("beforeend", `<div class="mute">Henüz kayıtlı antrenman yok.</div>`); return; }
+  const logs = store.logs.filter(l => !histDay || dayKey(l.start) === histDay).sort((a, b) => b.start - a.start);
+  if (histDay) {
+    v.insertAdjacentHTML("beforeend", `<div class="row" style="margin:6px 0"><b class="grow">${esc(new Date(histDay + "T12:00").toLocaleDateString("tr-TR", { day: "numeric", month: "long", weekday: "long" }))}</b><button class="sm ghost" id="hAll">Tümünü göster</button></div>`);
+    $("#hAll", v).onclick = () => { histDay = null; render(); };
+    if (!logs.length) v.insertAdjacentHTML("beforeend", `<div class="mute">Bu gün antrenman yok.</div>`);
+  }
+  logs.forEach(l => {
     const c = document.createElement("div"); c.className = "card";
-    c.innerHTML = `<div class="row"><b class="grow">${esc(l.plan)}</b><span class="mute">${fmtTime(l.dur)}</span><button class="sm danger" aria-label="Kaydı sil">✕</button></div>
+    c.innerHTML = `<div class="row"><b class="grow">${esc(l.plan)}</b><span class="mute">${fmtTime(l.dur)}</span><button class="sm ghost" data-a="edit" aria-label="Kaydı düzenle">✎</button><button class="sm danger" data-a="del" aria-label="Kaydı sil">✕</button></div>
       <div class="mute">${fmtDate(l.start)} · ${new Date(l.start).toLocaleTimeString("tr-TR", { hour: "2-digit", minute: "2-digit" })}</div>
       ${l.entries.map(e => { const ex = exById(e.ex); return `<div>${esc(ex.name)}: ${e.sets.map(fmtSet).join(" / ")} ${unit(ex)}</div>`; }).join("")}`;
-    c.querySelector("button").onclick = async () => { if (await ask("Bu kayıt silinsin mi?", { ok: "Sil", danger: true })) { store.logs = store.logs.filter(x => x.id !== l.id); save(); render(); } };
+    c.querySelector('[data-a="edit"]').onclick = () => editLog(l);
+    c.querySelector('[data-a="del"]').onclick = async () => { if (await ask("Bu kayıt silinsin mi?", { ok: "Sil", danger: true })) { store.logs = store.logs.filter(x => x.id !== l.id); save(); render(); } };
     v.appendChild(c);
   });
 }
@@ -472,22 +554,23 @@ function viewStats(v) {
   let streak = 0; const d = new Date();
   if (!days.has(dayKey(d))) d.setDate(d.getDate() - 1);
   while (days.has(dayKey(d))) { streak++; d.setDate(d.getDate() - 1); }
-  const weekAgo = Date.now() - 7 * 864e5;
+  const last7 = new Set(); for (let i = 0; i < 7; i++) { const x = new Date(); x.setDate(x.getDate() - i); last7.add(dayKey(x)); }
   const reps = logs.reduce((n, l) => n + l.entries.reduce((m, e) => m + (exById(e.ex).type === "reps" ? e.sets.reduce((a, b) => a + setR(b), 0) : 0), 0), 0);
   const vol = Math.round(logs.reduce((n, l) => n + l.entries.reduce((m, e) => m + e.sets.reduce((a, b) => a + setR(b) * setW(b), 0), 0), 0));
   const mins = Math.round(logs.reduce((n, l) => n + (l.dur || 0), 0) / 60);
   v.innerHTML = `<div class="stats">
     <div class="card"><b>${logs.length}</b><span class="mute">Toplam antrenman</span></div>
-    <div class="card"><b>${logs.filter(l => l.start > weekAgo).length}</b><span class="mute">Son 7 gün</span></div>
+    <div class="card"><b>${logs.filter(l => last7.has(dayKey(l.start))).length}</b><span class="mute">Son 7 günde antrenman</span></div>
     <div class="card"><b>${streak}</b><span class="mute">Gün serisi 🔥</span></div>
     <div class="card"><b>${mins}</b><span class="mute">Toplam dakika</span></div>
     <div class="card"><b>${reps.toLocaleString("tr-TR")}</b><span class="mute">Toplam tekrar</span></div>
     <div class="card"><b>${vol.toLocaleString("tr-TR")}</b><span class="mute">Toplam hacim (kg)</span></div></div>
     <h2>Kişisel rekorlar</h2><div id="prs"></div>
     <h2>Son 7 gün (dakika)</h2><div class="card" style="padding-bottom:28px"><div class="bars" id="bars"></div></div>
-    <h2>Yedek</h2><div class="row"><button class="ghost grow" id="exp">Dışa aktar</button><button class="ghost grow" id="imp">İçe aktar</button></div>
+    <div id="pgSec"></div><div id="bodySec"></div>
+    <h2>Yedek</h2><div class="mute" style="margin-bottom:6px">${store.lastBackup ? "Son yedek: " + new Date(store.lastBackup).toLocaleDateString("tr-TR", { day: "numeric", month: "long", year: "numeric" }) : "Henüz yedek alınmadı."}</div><div class="row"><button class="ghost grow" id="exp">Dışa aktar</button><button class="ghost grow" id="imp">İçe aktar</button></div>
     <p class="mute">Veriler yalnızca bu cihazda saklanır. Uygulamayı silmeden önce yedek al.</p>`;
-  const best = {};
+  const best = Object.create(null);
   logs.forEach(l => l.entries.forEach(e => e.sets.forEach(x => { const b = best[e.ex] = best[e.ex] || { w: 0, r: 0 }; b.w = Math.max(b.w, setW(x)); b.r = Math.max(b.r, setR(x)); })));
   const prs = $("#prs", v);
   if (!Object.keys(best).length) prs.innerHTML = `<div class="mute">Antrenman yaptıkça burada görünür.</div>`;
@@ -499,13 +582,8 @@ function viewStats(v) {
   for (let i = 6; i >= 0; i--) { const x = new Date(); x.setDate(x.getDate() - i); const k = dayKey(x); vals.push([x.toLocaleDateString("tr-TR", { weekday: "short" }), Math.round(logs.filter(l => dayKey(l.start) === k).reduce((n, l) => n + (l.dur || 0), 0) / 60)]); }
   const max = Math.max(1, ...vals.map(x => x[1]));
   vals.forEach(([lbl, m]) => $("#bars", v).insertAdjacentHTML("beforeend", `<div style="height:${m / max * 100}%" title="${m} dk"><span>${esc(lbl)}</span></div>`));
-  $("#exp", v).onclick = () => {
-    const data = JSON.stringify(Object.assign({}, store, { active: null })), name = "egzersiz-yedek-" + dayKey(Date.now()) + ".json";
-    if (native && native.saveFile) return native.saveFile(name, data);
-    const a = document.createElement("a");
-    a.href = URL.createObjectURL(new Blob([data], { type: "application/json" }));
-    a.download = name; document.body.appendChild(a); a.click(); a.remove();
-  };
+  progressSection($("#pgSec", v)); bodySection($("#bodySec", v));
+  $("#exp", v).onclick = () => { exportBackup(); if (!native) render(); };
   $("#imp", v).onclick = () => {
     const f = document.createElement("input"); f.type = "file"; f.accept = ".json,application/json,text/plain";
     f.onchange = async () => {
@@ -520,7 +598,7 @@ function viewStats(v) {
 }
 window.onNativeNotifDenied = () => info("Bildirim izni verilmedi. Telefon Ayarları → Uygulamalar → Egzersiz → Bildirimler bölümünden açabilirsin.");
 /* Native: dosya kaydedildi/iptal geri bildirimi */
-window.onNativeSaved = ok => toast(ok ? "Yedek kaydedildi" : "Yedek kaydedilemedi");
+window.onNativeSaved = ok => { if (ok) { store.lastBackup = Date.now(); save(); if ($("#overlay").hidden) render(); } toast(ok ? "Yedek kaydedildi" : "Yedek kaydedilemedi"); };
 
 /* ================= Yenilikler ve güncelleme ================= */
 let updState = null;   // son güncelleme durumu
@@ -579,7 +657,7 @@ async function checkUpdates() {
 /* ================= Android geri tuşu ================= */
 window.onAndroidBack = () => {
   if (dialogClose) { dialogClose(false); return true; }
-  if (!$("#overlay").hidden) { overlayKind === "workout" ? pauseWorkout() : closeOverlay(); return true; }
+  if (!$("#overlay").hidden) { overlayKind === "workout" ? pauseWorkout() : closeOverlay(); render(); return true; }
   if (tab !== "today") { setTab("today"); return true; }
   return false;
 };
@@ -592,10 +670,11 @@ setInterval(checkReminder, 60000);
 document.addEventListener("visibilitychange", () => { if (!document.hidden) { checkReminder(); if (tab === "today" && $("#overlay").hidden) render(); } });
 if (native && native.checkUpdate) native.checkUpdate(false);          // sessiz otomatik denetim
 else if ("serviceWorker" in navigator && location.protocol.startsWith("http")) {
+  const hadController = !!navigator.serviceWorker.controller;   // ilk kurulumda bant gösterme
   navigator.serviceWorker.register("sw.js").then(reg => {
     reg.addEventListener("updatefound", () => {
       const nw = reg.installing;
-      nw && nw.addEventListener("statechange", () => { if (nw.state === "activated" && navigator.serviceWorker.controller) window.onNativeUpdate({ state: "ready", version: "" }); });
+      nw && nw.addEventListener("statechange", () => { if (nw.state === "activated" && hadController) window.onNativeUpdate({ state: "ready", version: "" }); });
     });
   }).catch(() => {});
 }

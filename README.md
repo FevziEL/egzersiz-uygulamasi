@@ -5,7 +5,10 @@ Türkçe arayüzlü, çevrimdışı çalışan egzersiz takip uygulaması (PWA).
 ## Özellikler
 - **Program oluşturucu:** aletlerini (dumbbell, kettlebell, halter, bench, barfiks barı, direnç bandı, paralel bar) ve seviyeni (başlangıç/orta/ileri) seç; haftalık program hazırlanır (`generator.js`)
 - 71 hareket (animasyonlu çubuk figürler, alet etiketleri) + kendi hareketini ekleme
-- İlerleme önerisi: hedefi tutturduğunda yük/tekrar artırmayı önerir
+- Sıradaki gün göstergesi, hareket değiştirme (aletlerine uygun alternatifler), otomatik çift ilerleme ve rekor özeti
+- Yönlendirmeli ısınma, son 3 saniye bipi, destekleyen tarayıcılarda sesli yönlendirme
+- Takvim görünümü, geçmiş kaydı düzenleme / elle ekleme, hareket ilerleme grafikleri, vücut ölçüleri, yedek hatırlatması
+- Sihirbazda kısa seviye testi
 - Hazır programlar ve özel program oluşturma
 - Set set antrenman akışı, süreli hareketler için sayaç, set arası dinlenme zamanlayıcısı
 - Ağırlık (kg) takibi, "geçen sefer" hatırlatması, kişisel rekorlar ve toplam hacim

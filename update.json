@@ -1,15 +1,16 @@
 {
- "version": "1.2.0",
- "build": 3,
+ "version": "1.3.0",
+ "build": 4,
  "minApk": 2,
  "files": {
-  "index.html": "04b4857cc09235bec7f239f5598d3369f46d4ea7f464d750865b7e152657371b",
-  "style.css": "9840febdbfcb177ddc033295d7455cc9c7f0b651be8cdf82530d39ecfc7d35ef",
-  "app.js": "8b0fdce7b297feac46920f706068f05dc20a69542ffdfca4919cee27b540b081",
+  "index.html": "54e739f4b107120522fb1a34472d46dad68a1151f464aac9c166340b39d9aba2",
+  "style.css": "07ee42c0ca774f44a20ff9bdbec571803e4449fb59d46160dd6482751807c0f4",
+  "app.js": "5a7a6ec7b039ae71428ca64878d43fa7f386efb08aba93efaac17167e2c628ca",
   "exercises.js": "5d7046f5faa5df6f878ccbc8c8d07af5b79e241d81dbb8c587805ebff9677a1d",
   "generator.js": "f0566da5c1dfe1a723470f40aa5b9ffa093db956189901dca10759e42a5d891d",
   "figures.js": "018170f97c2a6b844b5d0b5d6969344b18b3f5b87fd060eb0997514e8584cedd",
-  "version.js": "77c31293940fb084d5eb7e111dedfe213304ce50d31907d289a745a9c27c8a97",
+  "extras.js": "43512e5cd43a9002fbe9de9928c71bf915d7e76eb82a9386741e7c24e17ccc51",
+  "version.js": "508c137be32aa662fcbc0ba9b91a5b0df053218e573984ea1ecfea55d8bc9865",
   "manifest.json": "ef75d4794aef3ef81ae2c900ff17c57e7bea41bb39049f12d71ea1c145dab7ac",
   "icons/icon.svg": "0c435e107a9b48afa29ab956add6dd920202c75d9fb365f347d92a18c458877f",
   "migrate.html": "f8ce6097a7c1e8799e2e7f426243319291a0615a700db8b915935819ff3ce901"
